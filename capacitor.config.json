@@ -1,0 +1,13 @@
+{
+  "appId": "tr.jarvis.asistan",
+  "appName": "JARVIS",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#03080f"
+  },
+  "plugins": {
+    "CapacitorHttp": { "enabled": true },
+    "LocalNotifications": { "iconColor": "#3fd7ff" }
+  }
+}

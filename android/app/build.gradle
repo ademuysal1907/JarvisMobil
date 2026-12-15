@@ -1,0 +1,65 @@
+apply plugin: 'com.android.application'
+
+def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
+def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
+def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
+def junitVersion = rootProject.ext.junitVersion
+def androidxJunitVersion = rootProject.ext.androidxJunitVersion
+def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
+
+android {
+    namespace = "tr.jarvis.asistan"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "tr.jarvis.asistan"
+        minSdkVersion rootProject.ext.minSdkVersion
+        versionCode 21
+        versionName "2.8"
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        // Piper (sherpa-onnx) yerel kütüphaneleri: yalnızca telefon işlemcileri (emülatör x86 kopyaları APK'yı şişirmesin)
+        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    // .so dosyaları APK içinde sıkıştırılsın (indirme boyutu küçülür; kurulumda açılır)
+    packaging { jniLibs { useLegacyPackaging = true } }
+    // Ses modeli zaten sıkışmaz; sıkıştırmadan koymak derlemeyi hızlandırır
+    androidResources { noCompress += ['onnx'] }
+    buildTypes {
+        release {
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    // Piper seslendirme (sherpa-onnx, Kotlin ile yazılmış: çalışma zamanı kütüphanesi de gerekir)
+    implementation files('libs/sherpa-onnx-1.13.8.aar')
+    implementation "org.jetbrains.kotlin:kotlin-stdlib:2.4.0"
+    // İnternetsiz yapay zekâ (Qwen3 1.7B, LiteRT-LM)
+    // 0.20+ Java 25 ile derlenmiş (JDK 21 açamıyor): 0.19.1 kullan
+    implementation "com.google.ai.edge.litertlm:litertlm-android:0.19.1"
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+}
+
+apply from: 'capacitor.build.gradle'
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}

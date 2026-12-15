@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">JARVIS</string>
+    <string name="title_activity_main">JARVIS</string>
+    <string name="package_name">tr.jarvis.asistan</string>
+    <string name="custom_url_scheme">tr.jarvis.asistan</string>
+    <string name="ekran_okuma_adi">JARVIS ekran okuma</string>
+    <string name="ekran_okuma_aciklama">JARVIS\'e "ekranda ne yazıyor", "WhatsApp\'ı aç ve mesajları oku" dediğinizde açık uygulamanın ekranındaki yazıları okur. Yazılar yalnızca siz istediğinizde, cevap üretmek için Gemini\'ye gönderilir. Şifre alanları okunmaz.</string>
+</resources>

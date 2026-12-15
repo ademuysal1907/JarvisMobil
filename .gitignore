@@ -1,0 +1,7 @@
+node_modules/
+cikti/
+imza_yedek/
+*.keystore
+*.jks
+local.properties
+__pycache__/

@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>JARVIS</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="bgfx"></canvas>
+<div class="scan"></div>
+
+<header class="top">
+  <div class="mark"></div>
+  <div class="brand">J.A.R.V.I.S.</div>
+  <button class="icon-btn" id="obdBtn" title="OBD2 araç modu">
+    <svg viewBox="0 0 24 24"><path d="M3 13l2-6a2 2 0 0 1 2-1.4h10A2 2 0 0 1 19 7l2 6v5h-3v-2H6v2H3z"/><path d="M4 12h16M7 14.5h.01M17 14.5h.01"/></svg>
+  </button>
+  <button class="icon-btn" id="sysBtn" title="Sistem bilgileri">
+    <svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg>
+  </button>
+  <button class="icon-btn" id="memBtn" title="Hafıza ve hatırlatıcılar">
+    <svg viewBox="0 0 24 24"><path d="M12 3a7 7 0 0 0-4 12.7V19h8v-3.3A7 7 0 0 0 12 3z"/><path d="M9 22h6"/></svg>
+  </button>
+  <button class="icon-btn" id="setBtn" title="Ayarlar">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+  </button>
+</header>
+
+<div class="chips">
+  <div class="chip"><i class="dot" id="netDot"></i>BAĞLANTI</div>
+  <div class="chip"><i class="dot" id="aiDot"></i>YZ <b id="aiText">—</b></div>
+  <button class="chip" id="obdChip" title="OBD2 araç modu"><i class="dot" id="obdDot"></i>OBD2 <b id="obdText">KAPALI</b></button>
+  <div class="chip" id="wxChip">HAVA <b id="wxText">—</b></div>
+</div>
+
+<section class="core">
+  <canvas id="orb"></canvas>
+  <div class="heard" id="heard"></div>
+  <div class="core-title">JARVIS</div>
+  <div class="core-label" id="coreLabel">HAZIR</div>
+</section>
+
+<main class="log" id="log">
+  <div class="empty-hint" id="hint">
+    <b>"Jarvis"</b> diye seslen, mikrofona dokun ya da aşağıya yaz.<br>
+    Örnek: <b>"Bugün hava nasıl?"</b>, <b>"10 dakika sonra çayı hatırlat"</b>,<br><b>"Kameraya bak, bu ne?"</b>, <b>"Son dakika haberleri"</b>
+  </div>
+</main>
+
+<div class="mini" id="mini">
+  <div class="mini-prog"><i id="miniProg"></i></div>
+  <button class="mini-info" id="miniInfo" title="Müzik">
+    <span class="eq"><i></i><i></i><i></i><i></i></span>
+    <span class="mini-title" id="miniTitle">MÜZİK</span>
+  </button>
+  <button class="mini-btn" id="miniPrev" title="Önceki"><svg viewBox="0 0 24 24"><path d="M6 5v14M19 5l-10 7 10 7z"/></svg></button>
+  <button class="mini-btn mus-play" title="Çal / duraklat"><svg class="i-play" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg><svg class="i-pause" viewBox="0 0 24 24"><path d="M8 4v16M16 4v16"/></svg></button>
+  <button class="mini-btn" id="miniNext" title="Sonraki"><svg viewBox="0 0 24 24"><path d="M18 5v14M5 5l10 7-10 7z"/></svg></button>
+</div>
+
+<footer class="bar">
+  <button class="mic" id="micBtn" title="Konuş">
+    <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+  </button>
+  <input id="input" type="text" placeholder="JARVIS'e yaz..." autocomplete="off" enterkeyhint="send">
+  <button class="send" id="sendBtn" title="Gönder">
+    <svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2-7z"/></svg>
+  </button>
+</footer>
+
+<!-- Ayarlar -->
+<div class="sheet hidden" id="settings">
+  <div class="sheet-body">
+    <h2><span>AYARLAR</span><button class="icon-btn" data-close="settings">✕</button></h2>
+    <label class="field"><span>Google Gemini API anahtarı</span>
+      <input id="setKey" type="password" placeholder="AIza..." autocomplete="off">
+      <small>Ücretsiz anahtar: <a href="https://aistudio.google.com/apikey" id="keyLink">aistudio.google.com/apikey</a>. Anahtar yalnızca bu telefonda saklanır.</small>
+    </label>
+    <label class="field"><span>Sana nasıl hitap etsin?</span><input id="setHitap" type="text" placeholder="efendim"></label>
+    <label class="field"><span>Şehir (hava durumu için; boşsa konum kullanılır)</span><input id="setCity" type="text" placeholder="Adana"></label>
+    <label class="field"><span>Ses</span>
+      <select id="setVoice">
+        <option value="Charon">Google – Charon (erkek, tok)</option>
+        <option value="Orus">Google – Orus (erkek)</option>
+        <option value="Fenrir">Google – Fenrir (erkek, enerjik)</option>
+        <option value="Iapetus">Google – Iapetus (erkek, net)</option>
+        <option value="Kore">Google – Kore (kadın)</option>
+        <option value="Aoede">Google – Aoede (kadın, yumuşak)</option>
+        <option value="piper">JARVIS yerleşik ses – Piper (erkek; internetsiz, kotasız, hızlı)</option>
+        <option value="phone">Telefonun kendi sesi (sınırsız, internetsiz)</option>
+      </select>
+      <small>Google sesi gelmezse (kota dolarsa ya da internet yavaşsa) telefonun robot sesi yerine yerleşik JARVIS sesi konuşur.</small>
+    </label>
+    <div class="toggle"><div>Sesli cevap ver<small>Cevapları sesli okur</small></div><input type="checkbox" id="setSpeak"></div>
+    <div class="toggle"><div>Sohbet modu<small>Cevaptan sonra mikrofon kendiliğinden yeniden açılır</small></div><input type="checkbox" id="setFollow"></div>
+    <div class="toggle"><div>"Jarvis" diye seslenince dinle<small>Uygulama açıkken sürekli dinler, ekran açık kalır. Pil tüketimi artar.</small></div><input type="checkbox" id="setWake"></div>
+    <div class="toggle"><div>Arka planda da dinle<small>Başka uygulamadayken ya da ekran kapalıyken de "Jarvis" diye seslenince cevap verir. Bildirim çubuğunda "JARVIS dinliyor" görünür; pil tüketimi artar.</small></div><input type="checkbox" id="setBg"></div>
+    <div class="btn-row">
+      <button class="btn ghost" id="testBtn">BAĞLANTIYI TEST ET</button>
+      <button class="btn ghost" id="voiceTest">SESİ DENE</button>
+      <button class="btn" id="saveBtn">KAYDET</button>
+    </div>
+    <div class="status-line" id="setStatus"></div>
+    <h3>İNTERNETSİZ YAPAY ZEKÂ</h3>
+    <div class="status-line" id="yzStatus">—</div>
+    <small class="mus-tip" style="margin-top:4px">İnternet yokken ya da Gemini'ye ulaşılamadığında JARVIS telefonun içindeki modelle (<b>Qwen3 1.7B</b>) cevap verir. Model bir kez indirilir (~0,9 GB, Wi-Fi ile; bildirim çubuğunda ilerleme görünür). İnternetsiz modda hava durumu, arama, mesaj, kamera gibi internet ya da araç isteyen işler yapılamaz; müzik, uygulama açma, kişi arama ve OBD yine çalışır.</small>
+    <div class="toggle"><div>İnternetsiz modu kullan<small>Gemini'ye ulaşılamazsa telefondaki model cevaplar</small></div><input type="checkbox" id="setYerel"></div>
+    <div class="btn-row">
+      <button class="btn ghost" id="yzSil">MODELİ SİL</button>
+      <button class="btn ghost" id="yzDene">DENE</button>
+      <button class="btn" id="yzIndir">MODELİ İNDİR</button>
+    </div>
+    <h3>EKRAN OKUMA</h3>
+    <div class="status-line" id="scrStatus">—</div>
+    <small class="mus-tip" style="margin-top:4px">JARVIS başka uygulamaların ekranını okuyabilir: <b>"Car Scanner'ı aç, araç verilerini oku"</b>, <b>"ekranda ne yazıyor?"</b>. Açmak için: İZİN VER › Yüklü uygulamalar › <b>JARVIS ekran okuma</b>. Gri görünüyorsa: UYGULAMA BİLGİSİ › sağ üst ⋮ › <b>Kısıtlı ayarlara izin ver</b>, sonra tekrar deneyin.</small>
+    <div class="btn-row">
+      <button class="btn ghost" id="scrInfo">UYGULAMA BİLGİSİ</button>
+      <button class="btn" id="scrBtn">İZİN VER</button>
+    </div>
+    <h3>GÜNCELLEME</h3>
+    <div class="status-line" id="updStatus">Sürüm —</div>
+    <button class="btn ghost" id="updBtn" style="width:100%">GÜNCELLEMELERİ DENETLE</button>
+  </div>
+</div>
+
+<!-- Sistem bilgileri -->
+<div class="sheet hidden" id="system">
+  <div class="sheet-body">
+    <h2><span>SİSTEM BİLGİLERİ</span><button class="icon-btn" data-close="system">✕</button></h2>
+    <div id="sysGauges" class="gauges"></div>
+    <div id="sysList"></div>
+  </div>
+</div>
+
+<!-- OBD2 araç modu -->
+<div class="sheet hidden" id="obd">
+  <div class="sheet-body">
+    <h2><span>OBD2 ARAÇ MODU</span><button class="icon-btn" data-close="obd">✕</button></h2>
+    <div class="status-line" id="obdStatus"></div>
+    <div id="obdPick" hidden>
+      <button class="btn" id="obdLast" style="width:100%;margin-bottom:12px" hidden></button>
+      <div id="obdDevs"></div>
+      <button class="btn ghost" id="obdFind" style="width:100%">CİHAZ ARA</button>
+      <small class="mus-tip">Bluetooth'lu bir <b>ELM327 OBD2 adaptörü</b> gerekir. Adaptörü araca takın, kontağı açın ve listeden seçin. Sonraki açılışlarda JARVIS ona kendiliğinden bağlanır.</small>
+    </div>
+    <div id="obdLive" hidden>
+      <div class="gauges" id="obdGauges"></div>
+      <div class="btn-row"><button class="btn" id="obdSay">VERİLERİ SESLİ OKU</button></div>
+      <h3>HATA KODLARI</h3>
+      <div class="status-line" id="obdScanInfo"></div>
+      <div id="obdCodes"></div>
+      <div class="btn-row"><button class="btn" id="obdScan">HATA KODLARINI TARA</button></div>
+      <h3>DİĞER VERİLER</h3>
+      <div id="obdRows"></div>
+      <small class="mus-tip">Sesle de kullanabilirsiniz: <b>"Jarvis, OBD modunu aç"</b>, <b>"hata kodlarını tara"</b>, <b>"araç verilerini oku"</b>, <b>"hararet kaç"</b>, <b>"yakıt ne kadar"</b>, <b>"OBD modunu kapat"</b>. JARVIS yalnızca okur, araçta bir şey değiştirmez.</small>
+      <div class="btn-row"><button class="btn ghost" id="obdOff">BAĞLANTIYI KES</button></div>
+    </div>
+  </div>
+</div>
+
+<!-- Müzik -->
+<div class="sheet hidden" id="music">
+  <div class="sheet-body">
+    <h2><span>MÜZİK</span><button class="icon-btn" data-close="music">✕</button></h2>
+    <div class="now">
+      <div class="disc"><i></i></div>
+      <div class="now-meta"><b id="nowTitle">Şarkı seçilmedi</b><small id="nowSub">Liste boş</small></div>
+    </div>
+    <input type="range" class="seek" id="musSeek" min="0" max="1000" value="0">
+    <div class="times"><span id="musCur">0:00</span><span id="musDur">0:00</span></div>
+    <div class="mus-ctrl">
+      <button class="mc-sm" id="musShuffle" title="Karışık"><svg viewBox="0 0 24 24"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg></button>
+      <button class="mc" id="musPrev" title="Önceki"><svg viewBox="0 0 24 24"><path d="M6 5v14M19 5l-10 7 10 7z"/></svg></button>
+      <button class="mc big mus-play" title="Çal / duraklat"><svg class="i-play" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg><svg class="i-pause" viewBox="0 0 24 24"><path d="M8 4v16M16 4v16"/></svg></button>
+      <button class="mc" id="musNext" title="Sonraki"><svg viewBox="0 0 24 24"><path d="M18 5v14M5 5l10 7-10 7z"/></svg></button>
+      <button class="mc-sm" id="musRepeat" title="Tek şarkıyı tekrarla"><svg viewBox="0 0 24 24"><path d="M17 1l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3"/><path d="M11 10h1v5"/></svg></button>
+    </div>
+    <h3>ÇALMA LİSTESİ</h3>
+    <div id="musList"></div>
+    <div class="btn-row">
+      <button class="btn ghost" id="musScan">TELEFONU TARA</button>
+      <button class="btn" id="musAdd">MP3 EKLE</button>
+    </div>
+    <input type="file" id="musFile" accept="audio/*,.mp3" multiple hidden>
+    <small class="mus-tip">Sesle de yönetebilirsiniz: <b>"Jarvis, müzik çal"</b>, <b>"değiştir"</b>, <b>"önceki"</b>, <b>"durdur"</b>, <b>"devam"</b>, <b>"Tarkan çal"</b>. Müzik açıkken kısa komutlar için "Jarvis" demeniz gerekmez.</small>
+  </div>
+</div>
+
+<!-- Hafıza ve hatırlatıcılar -->
+<div class="sheet hidden" id="memory">
+  <div class="sheet-body">
+    <h2><span>HAFIZA</span><button class="icon-btn" data-close="memory">✕</button></h2>
+    <div id="memList"></div>
+    <h3>HATIRLATICILAR</h3>
+    <div id="remList"></div>
+  </div>
+</div>
+
+<script src="rehber.js"></script>
+<script src="obd.js"></script>
+<script src="brain.js"></script>
+<script src="muzik.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
