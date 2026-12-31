@@ -224,7 +224,7 @@ async function piperBlob(text) {
 }
 // Uzun metin cümle cümle üretilir: ilk parça çalarken sonraki hazırlanır, bekleme kısa kalır
 function piperParts(text) {
-  const sent = text.match(/[^.!?…]+[.!?…]*\s*/g) || [text];
+  const sent = sentences(text);
   const out = [];
   for (const s of sent) {
     const t = s.trim();
@@ -337,8 +337,11 @@ function muteBeep(on) {
   Upd().sustur({ acik: mode > 0, muzik: mode === 1 }).catch(() => {});
 }
 MUS.onState = () => { if (muteMode) muteBeep(true); };
+// Bırakılan tanıma hemen "iptal" ile sonuçlanır: zamanlayıcısı sonradan başlayan yeni dinlemeyi kesmesin
+let srCancel = null;
 function srStart(opts, maxMs) {
   const SR = JB.P().SpeechRecognition;
+  if (srCancel) srCancel();
   muteBeep(true);
   return new Promise((res, rej) => {
     let done = false, t1 = null, t2 = null;
@@ -347,11 +350,14 @@ function srStart(opts, maxMs) {
       if (done) return;
       done = true; clearTimeout(t1); clearTimeout(t2);
       if (srStopHook === onStop) srStopHook = null;
+      if (srCancel === cancel) srCancel = null;
       clearTimeout(muteTimer);
       muteTimer = setTimeout(() => { if (!listening && !wakeActive) muteBeep(false); }, 1500);
       fn(v);
     };
     function kill() { SR.stop().catch(() => {}); finish(rej, new Error('timeout')); }
+    const cancel = () => finish(rej, new Error('iptal'));
+    srCancel = cancel;
     t1 = setTimeout(kill, maxMs);
     srStopHook = onStop;
     SR.start(opts).then((v) => finish(res, v), (e) => finish(rej, e));
@@ -389,6 +395,7 @@ async function listen(followUp = false, prompt = '', attempt = 0) {
     if (perm.speechRecognition !== 'granted') {
       const r = await SR.requestPermissions();
       if (r.speechRecognition !== 'granted') { listening = false; addMsg('error', 'Mikrofon izni verilmedi.'); return; }
+      bgSync();   // izin yeni verildi: arka plan dinlemesi artık başlatılabilir
     }
     setState('listening');
     $('heard').textContent = prompt || (followUp ? 'Devam edebilirsiniz…' : 'Dinliyorum…');
@@ -403,10 +410,11 @@ async function listen(followUp = false, prompt = '', attempt = 0) {
       send(text.trim(), true);
     } else if (convo) relisten();
   } catch (e) {
+    const m = String(e.message || e);
+    if (m === 'iptal') return;   // stopListening() durumu zaten düzeltti; bu arada yeni dinleme başlamış olabilir
     listening = false;
     $('heard').classList.remove('on');
     if (S.state === 'listening') setState('idle');
-    const m = String(e.message || e);
     const silence = /no match|didn't understand|no speech|timeout/i.test(m);
     // Sohbet sürerken: sessizlikte hemen, servis hatasında biraz bekleyip yeniden dinle
     if (followUp && convo && !/permission/i.test(m)) {
@@ -425,6 +433,7 @@ async function listen(followUp = false, prompt = '', attempt = 0) {
 async function stopListening() {
   const SR = JB.P().SpeechRecognition;
   if (SR) SR.stop().catch(() => {});  // eklentinin stop() sözü hiç sonuçlanmaz: bekleme
+  if (srCancel) srCancel();
   listening = false;
   $('heard').classList.remove('on');
   if (S.state === 'listening') setState('idle');
@@ -498,7 +507,7 @@ function stopWake(stopRecognizer = true) {
   wakeGen++;
   if (wakeActive) {
     wakeActive = false;
-    if (stopRecognizer) { const SR = JB.P().SpeechRecognition; if (SR) SR.stop().catch(() => {}); }
+    if (stopRecognizer) { const SR = JB.P().SpeechRecognition; if (SR) SR.stop().catch(() => {}); if (srCancel) srCancel(); }
     if (S.state === 'idle') $('coreLabel').textContent = LABELS.idle;
   }
 }
@@ -518,6 +527,7 @@ async function wakeTick() {
     if (perm.speechRecognition !== 'granted') {
       const r = await SR.requestPermissions();
       if (r.speechRecognition !== 'granted') { wakeOff = true; addMsg('sys', 'Mikrofon izni olmadan "Jarvis" diye seslenme çalışmaz.'); return; }
+      bgSync();   // izin yeni verildi: arka plan dinlemesi artık başlatılabilir
     }
     if (gen !== wakeGen || listening || S.state !== 'idle') return;
     wakeActive = true;
@@ -569,10 +579,17 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // ------------------------------------------------------------------ gönderme
+let sending = false;   // telefonda yapılan komutlar denenirken ikinci gönderme araya girmesin
 async function send(text, spoken = false) {
   text = (text || '').trim();
   if (!text) return;
+  if (sending) return;
   if (S.busy) { addMsg('sys', 'Önceki iş sürüyor; durdurmak için mikrofon düğmesine basın.'); return; }
+  if (listening) stopListening();   // dinlerken yazıldıysa mikrofon bırakılır
+  sending = true;
+  try { await sendIn(text, spoken); } finally { sending = false; }
+}
+async function sendIn(text, spoken) {
   stopSpeaking();
   // Ekranda geçmiş mesajlar birikmez: her yeni soruda yalnızca o anki soru-cevap görünür
   $('log').innerHTML = '';
@@ -630,6 +647,7 @@ async function send(text, spoken = false) {
     }
   } catch (e) { console.log('[REHBER] aranamadı', e); }
   setState('thinking');
+  sending = false;    // buradan sonra S.busy korur
   let left = false;   // telefon / WhatsApp ekranına geçildi: sesli cevap ve yeniden dinleme yok
   const ui = {
     leave: () => { left = true; },
@@ -695,7 +713,7 @@ async function fillSystem() {
       ['İşlemci çekirdeği', s.cekirdek], ['Açık kalma süresi', fmtUp(s.calisma)], ['Bağlantı', s.ag], ['JARVIS sürümü', s.surum]);
   } else rows.push(['Cihaz bilgisi', 'Yalnızca telefonda görünür']);
   rows.push(['Yapay zekâ modeli', info ? info.model : (JB.cfg().key ? 'Gemini' : 'Anahtar yok')],
-    ['Ses', JB.cfg().voice === 'phone' ? 'Telefonun sesi' : 'Google – ' + JB.cfg().voice],
+    ['Ses', JB.cfg().voice === 'phone' ? 'Telefonun sesi' : JB.cfg().voice === 'piper' ? 'Yerleşik (Piper)' : 'Google – ' + JB.cfg().voice],
     ['"Jarvis" ile uyanma', JB.cfg().wake ? 'Açık' : 'Kapalı'], ['Sohbet modu', JB.cfg().follow ? 'Açık' : 'Kapalı'],
     ['Hafızadaki bilgi', JB.memory().length + ' kayıt'], ['Ekran', `${screen.width}×${screen.height} · ${devicePixelRatio}x`]);
   $('sysGauges').innerHTML = gauges;
@@ -901,7 +919,12 @@ $('input').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preve
 $('micBtn').onclick = () => {
   if (S.state === 'speaking') { convo = false; stopSpeaking(); setState('idle'); return; }
   if (S.busy) { JB.cancelTurn(); addMsg('sys', 'Durduruluyor…'); return; }
-  if (listening) { const was = convo; convo = false; stopListening(); duckMusic(); if (was) addMsg('sys', 'Beklemeye geçtim. "Jarvis" diyerek seslenebilirsiniz.'); return; }
+  if (listening) {
+    // Sohbette dokunmak beklemeye alır; tek seferlik dinlemede "sözüm bitti" demektir, söylenen gönderilir
+    if (!convo) { const SR = JB.P().SpeechRecognition; if (SR) SR.stop().catch(() => {}); if (srStopHook) srStopHook(); return; }
+    convo = false; stopListening(); duckMusic(); addMsg('sys', 'Beklemeye geçtim. "Jarvis" diyerek seslenebilirsiniz.');
+    return;
+  }
   listen(false);
 };
 $('setBtn').onclick = () => openSheet('settings');
@@ -910,8 +933,22 @@ $('sysBtn').onclick = () => openSheet('system');
 $('obdBtn').onclick = $('obdChip').onclick = () => openSheet('obd');
 $('keyLink').onclick = (e) => { e.preventDefault(); const a = document.createElement('a'); a.href = 'https://aistudio.google.com/apikey'; a.target = '_blank'; document.body.appendChild(a); a.click(); a.remove(); };
 
-// Android geri tuşu: açık pencereyi kapat
-document.addEventListener('backbutton', () => { document.querySelectorAll('.sheet:not(.hidden)').forEach((s) => closeSheet(s.id)); });
+// Android geri tuşu (MainActivity çağırır): açık pencere varsa kapatır ve true döner; yoksa uygulama arka plana geçer
+window.jarvisGeri = () => { const l = document.querySelectorAll('.sheet:not(.hidden)'); l.forEach((s) => closeSheet(s.id)); return l.length > 0; };
+
+// Hatırlatıcı zamanı: dinlerken bildirim sesi kısık olduğundan JARVIS açıksa hatırlatmayı kendisi de söyler
+if (JB.P().LocalNotifications) {
+  try {
+    JB.P().LocalNotifications.addListener('localNotificationReceived', (n) => {
+      const t = 'Hatırlatıyorum: ' + (n.body || '');
+      addMsg('jarvis', t);
+      if (!JB.cfg().speak || S.busy || S.state === 'speaking') return;
+      if (listening) stopListening();
+      stopWake();
+      speak(t);
+    });
+  } catch (_) {}
+}
 
 async function refreshWeather() {
   try { showWeather(await JB.weather(JB.cfg().city)); } catch (_) {}
@@ -967,6 +1004,10 @@ async function updAuto() {
     const r = await updCheck();
     if (r.ok && r.newer) {
       addMsg('sys', `Yeni sürüm var: ${r.info.version}${r.info.notes ? ' — ' + r.info.notes : ''}`);
+      // ~120 MB: mobil veriyle kendiliğinden indirilmez
+      let ag = '';
+      try { ag = (await Upd().sistem()).ag; } catch (_) {}
+      if (ag === 'Mobil veri') { addMsg('sys', 'Mobil veri kullanıldığı için indirmedim. Wi-Fi\'ye bağlanınca kendiliğinden iner; şimdi indirmek için Ayarlar › GÜNCELLEMELERİ DENETLE.'); return; }
       updInstall(r.info);
     }
   } catch (e) { console.log('[JARVIS] güncelleme denetimi başarısız', e); }

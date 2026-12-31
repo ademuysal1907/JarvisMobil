@@ -69,6 +69,7 @@ public class Guncelleme extends Plugin {
     @Override
     public void load() {
         super.load();
+        eskiApkSil();
         susMod = 2;             // önceki oturum susturulmuş halde kapandıysa sesleri geri aç
         sesKanallari(0);
     }
@@ -174,6 +175,28 @@ public class Guncelleme extends Plugin {
         return new File(dir, "JARVIS.apk");
     }
 
+    /** Kurulmuş (ya da daha eski) güncelleme dosyası ~120 MB yer kaplamasın. */
+    private void eskiApkSil() {
+        try {
+            File f = apkFile();
+            if (!f.exists()) return;
+            Context c = getContext();
+            PackageInfo yeni = c.getPackageManager().getPackageArchiveInfo(f.getPath(), 0);
+            PackageInfo ben = c.getPackageManager().getPackageInfo(c.getPackageName(), 0);
+            //noinspection ResultOfMethodCallIgnored
+            if (yeni == null || yeni.versionCode <= ben.versionCode) f.delete();
+        } catch (Exception ignored) { }
+    }
+
+    private static String sha256(File f) throws Exception {
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        byte[] b = new byte[256 * 1024];
+        try (InputStream in = new java.io.FileInputStream(f)) { int n; while ((n = in.read(b)) > 0) md.update(b, 0, n); }
+        StringBuilder hex = new StringBuilder();
+        for (byte x : md.digest()) hex.append(String.format("%02x", x));
+        return hex.toString();
+    }
+
     /** { parts: [driveId...], size, sha256 } → indirir, doğrular, kurulumu başlatır. "ilerleme" olayı: { pct } */
     @PluginMethod
     public void indirKur(PluginCall call) {
@@ -186,6 +209,14 @@ public class Guncelleme extends Plugin {
         new Thread(() -> {
             File out = apkFile();
             try {
+                // Daha önce indirilip kurulmamış aynı dosya duruyorsa yeniden indirilmez
+                if (want != null && !want.isEmpty() && out.exists() && (total <= 0 || out.length() == total) && want.equalsIgnoreCase(sha256(out))) {
+                    kur(out);
+                    JSObject r = new JSObject();
+                    r.put("ok", true);
+                    call.resolve(r);
+                    return;
+                }
                 MessageDigest md = MessageDigest.getInstance("SHA-256");
                 long got = 0, last = 0;
                 byte[] buf = new byte[256 * 1024];

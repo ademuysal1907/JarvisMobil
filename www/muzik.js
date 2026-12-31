@@ -138,6 +138,9 @@ const MUS = (() => {
   }
   const pause = () => B().pause();
   const toggle = () => (isOn ? pause() : play());
+  const played = (ok, t) => (ok ? t + (tracks[idx] ? tracks[idx].name : '') : `"${tracks[idx] ? tracks[idx].name : 'Şarkı'}" çalınamadı; dosya bozuk ya da silinmiş olabilir.`);
+  let errs = 0;                                              // art arda çalınamayan şarkı
+  function skipBroken() { if (++errs < Math.min(tracks.length, 5)) setTimeout(async () => { if (!(await next())) skipBroken(); }, 800); else errs = 0; }
   function next(auto = false) {
     if (!tracks.length) return Promise.resolve(false);
     if (auto && repeatOne && idx >= 0) return play(idx);
@@ -166,8 +169,8 @@ const MUS = (() => {
 
   // Oynatıcı olayları
   function onEvent(tip) {
-    if (tip === 'bitti') { isOn = false; next(true); return; }
-    if (tip === 'hata') { isOn = false; changed(); setTimeout(() => next(), 800); return; }
+    if (tip === 'bitti') { isOn = false; next(true).then((ok) => { if (!ok) { changed(); skipBroken(); } }); return; }
+    if (tip === 'hata') { isOn = false; changed(); skipBroken(); return; }
     isOn = tip === 'caliyor';
     changed();
     poll();
@@ -175,7 +178,7 @@ const MUS = (() => {
   let pollTimer = null;
   async function poll() {
     clearTimeout(pollTimer);
-    try { const s = await B().status(); isOn = s.playing; pos = s.pos; dur = s.dur; } catch (_) {}
+    try { const s = await B().status(); isOn = s.playing; pos = s.pos; dur = s.dur; if (pos > 3) errs = 0; } catch (_) {}
     progress();
     if (isOn) pollTimer = setTimeout(poll, 700);
   }
@@ -307,11 +310,11 @@ const MUS = (() => {
     }
     if (new RegExp(`(sonraki|sıradaki|siradaki|diğer|diger|başka|baska|öbür) ${M}|${M} ?(geç|gec|değiştir|degistir|atla)`).test(t) || (active && NEXT_BARE.test(t))) {
       if (!tracks.length) return null;
-      await next(); return 'Sıradaki şarkı: ' + (tracks[idx] ? tracks[idx].name : '');
+      return played(await next(), 'Sıradaki şarkı: ');
     }
     if (new RegExp(`(önceki|onceki|geçen|gecen) ${M}`).test(t) || (active && PREV_BARE.test(t))) {
       if (!tracks.length) return null;
-      await play(idx - 1); return 'Önceki şarkı: ' + (tracks[idx] ? tracks[idx].name : '');
+      return played(await play(idx - 1), 'Önceki şarkı: ');
     }
     if (new RegExp(`${M} ?(sesini )?(kıs|kis|azalt)`).test(t)) { setVolume(vol - 0.25); return 'Müziğin sesini kıstım.'; }
     if (new RegExp(`${M} ?(sesini )?(aç|ac|yükselt|yukselt|artır|artir)$`).test(t) && /ses/.test(t)) { setVolume(vol + 0.25); return 'Müziğin sesini açtım.'; }
@@ -323,15 +326,13 @@ const MUS = (() => {
       if (what) {
         if (!tracks.length) await refresh();
         const i = find(what);
-        if (i >= 0) { await play(i); return 'Çalıyorum: ' + tracks[i].name; }
+        if (i >= 0) return played(await play(i), 'Çalıyorum: ');
         if (!generic) return null;              // "kapıyı aç" gibi: müzikle ilgisi yok
       }
       if (!new RegExp(M).test(t) && !(RESUME_BARE.test(t) && active && !isOn)) return null;
       if (!tracks.length) await refresh(true);
       if (!tracks.length) return 'Telefonda çalacak şarkı bulamadım. Müzik çubuğuna dokunup MP3 ekleyebilirsiniz.';
-      if (/rastgele|karışık|karisik/.test(t)) await play(Math.floor(Math.random() * tracks.length));
-      else await play();
-      return 'Çalıyorum: ' + (tracks[idx] ? tracks[idx].name : '');
+      return played(await (/rastgele|karışık|karisik/.test(t) ? play(Math.floor(Math.random() * tracks.length)) : play()), 'Çalıyorum: ');
     }
     return null;
   }

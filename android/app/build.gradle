@@ -13,11 +13,12 @@ android {
     defaultConfig {
         applicationId "tr.jarvis.asistan"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 21
-        versionName "2.8"
+        versionCode 22
+        versionName "2.9"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         // Piper (sherpa-onnx) yerel kütüphaneleri: yalnızca telefon işlemcileri (emülatör x86 kopyaları APK'yı şişirmesin)
-        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
+        // Emülatörde denemek için: gradlew assembleDebug -Pemulator
+        ndk { if (project.hasProperty('emulator')) { abiFilters 'x86_64' } else { abiFilters 'arm64-v8a', 'armeabi-v7a' } }
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
