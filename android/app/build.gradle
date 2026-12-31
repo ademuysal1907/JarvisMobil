@@ -13,8 +13,8 @@ android {
     defaultConfig {
         applicationId "tr.jarvis.asistan"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 23
-        versionName "3.0"
+        versionCode 24
+        versionName "3.0.1"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         // Piper (sherpa-onnx) yerel kütüphaneleri: yalnızca telefon işlemcileri (emülatör x86 kopyaları APK'yı şişirmesin)
         // Emülatörde denemek için: gradlew assembleDebug -Pemulator

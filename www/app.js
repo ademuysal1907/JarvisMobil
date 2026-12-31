@@ -789,12 +789,18 @@ function fillSettings() {
 const YZP = () => JB.P().YerelZeka;
 let yzTimer = null;
 const gb = (n) => (n / 1073741824).toFixed(2).replace('.', ',') + ' GB';
+function yzHataYaz(d) {
+  if (d.hata) return d.hata + '.';
+  const n = d.neden;
+  return n === 1006 ? 'telefonda yer yetmedi (en az 3,5 GB boş olmalı).' : n >= 400 && n < 600 ? `sunucu hatası (${n}).` : n ? `bağlantı koptu (${n}). Tekrar deneyin.` : 'tekrar deneyin.';
+}
 async function yzRefresh() {
   clearTimeout(yzTimer);
   const st = $('yzStatus'), btn = $('yzIndir');
   if (!YZP()) { st.textContent = 'Bu ortamda yok.'; btn.disabled = true; return; }
   const d = await JB.yzDurum();
   btn.disabled = false;
+  $('yzMobil').style.display = 'none';
   $('yzSil').style.display = d.var ? '' : 'none';
   $('yzDene').style.display = d.var ? '' : 'none';
   if (d.var) {
@@ -808,15 +814,16 @@ async function yzRefresh() {
     const yuzde = d.toplam > 0 ? Math.floor((d.inen / d.toplam) * 100) : 0;
     st.className = 'status-line';
     st.textContent = d.duraklatildi
-      ? `İndirme bekliyor (${yuzde}%): ${d.neden === 3 ? 'Wi-Fi bağlantısı bekleniyor' : d.neden === 2 ? 'internet bekleniyor' : 'yeniden denenecek'}.`
+      ? `İndirme bekliyor (${yuzde}%): ${d.neden === 3 ? 'Wi-Fi bekleniyor (sınırlı ağ olarak işaretli Wi-Fi sayılmaz)' : d.neden === 2 ? 'internet bekleniyor' : 'yeniden denenecek'}.`
       : `İndiriliyor: ${gb(d.inen)} / ${gb(d.toplam)} (${yuzde}%)`;
     btn.textContent = 'İNDİRMEYİ İPTAL ET';
+    $('yzMobil').style.display = d.duraklatildi && d.neden === 3 ? '' : 'none';
     yzTimer = setTimeout(() => { if (!$('settings').classList.contains('hidden')) yzRefresh(); }, 2000);
     return;
   }
   btn.textContent = 'MODELİ İNDİR';
-  st.className = d.basarisiz ? 'status-line bad' : 'status-line';
-  st.textContent = d.basarisiz ? 'İndirme başarısız oldu. Tekrar deneyin.' : `Model indirilmedi. Boş alan: ${d.bos > 0 ? gb(d.bos) : '?'} (en az 3,5 GB gerekli).`;
+  st.className = d.basarisiz || d.hata ? 'status-line bad' : 'status-line';
+  st.textContent = d.basarisiz || d.hata ? 'İndirilemedi: ' + yzHataYaz(d) : `Model indirilmedi. Boş alan: ${d.bos > 0 ? gb(d.bos) : '?'} (en az 3,5 GB gerekli).`;
 }
 $('yzIndir').onclick = async () => {
   const st = $('yzStatus');
@@ -829,6 +836,10 @@ $('yzIndir').onclick = async () => {
     st.textContent = String(e.message || e).replace(/^YER: /, '');
     return;
   }
+  setTimeout(yzRefresh, 800);
+};
+$('yzMobil').onclick = async () => {
+  try { await YZP().indir({ mobilVeri: true }); } catch (e) { $('yzStatus').textContent = String(e.message || e).replace(/^YER: /, ''); return; }
   setTimeout(yzRefresh, 800);
 };
 $('yzSil').onclick = async () => {
@@ -1117,7 +1128,21 @@ if (!JB.store.get('mig19', false)) { const c0 = JB.cfg(); c0.wake = true; JB.sav
 // v2.6: kullanıcı yine "konuşması bitince dinleme modunda kalsın" dedi → sohbet modu bir kez daha açılır
 if (!JB.store.get('mig26', false)) { const c0 = JB.cfg(); c0.follow = true; JB.saveCfg(c0); JB.store.set('mig26', true); }
 // İnternetsiz model telefonda var mı (indirme bittiyse dosya burada yerine konur)
-JB.yzDurum();
+JB.yzDurum().then((d) => {
+  if (!YZP() || d.var || d.indiriliyor || !JB.cfg().key || JB.cfg().yerel === false) return;
+  const gun = new Date().toDateString();
+  if (JB.store.get('yzHatirlat', '') === gun) return;   // günde en çok bir kez
+  JB.store.set('yzHatirlat', gun);
+  addMsg('sys', 'İnternetsiz cevap verebilmem için modeli bir kez indirmeniz gerekiyor: Ayarlar › İNTERNETSİZ YAPAY ZEKÂ › MODELİ İNDİR (2,3 GB, Wi-Fi).');
+});
+if (YZP()) {
+  YZP().addListener('model', async (e) => {
+    const d = await JB.yzDurum();
+    if (e.var) addMsg('sys', 'İnternetsiz model hazır. Artık internet yokken de cevap verebilirim.');
+    else if (!d.indiriliyor) addMsg('sys', 'İnternetsiz model indirilemedi: ' + yzHataYaz(d));
+    if (!$('settings').classList.contains('hidden')) yzRefresh();
+  });
+}
 // Yerleşik ses (Piper) açılışta hazırlanır: ilk cevapta model yükleme beklenmesin
 setTimeout(() => { if (PIPER()) PIPER().hazirla().then((r) => console.log('[PIPER] hazır', r.ms, 'ms'), (e) => { piperErr = String(e.message || e); console.log('[PIPER] hazırlanamadı', piperErr); }); }, 2500);
 OBD.show = () => openSheet('obd');

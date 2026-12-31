@@ -42,6 +42,7 @@ public class YerelZeka extends Plugin {
     static final String URL = "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/c6a1202a829ddd234650c1adaebfa7215c935c8b/gemma-4-E2B-it.litertlm";
     static final String AD = "gemma4_e2b.litertlm";
     static final long BOYUT = 2_481_831_936L;   // tam boyut (adres belirli bir sürüme sabit): eksik/bozuk dosya buradan anlaşılır
+    static final long GEREKEN = BOYUT + 1_200_000_000L;   // model + çalışırken tuttuğu ek dosyalar
     static final String[] ESKILER = { "qwen3_4b.litertlm", "qwen3_1.7b.litertlm" };   // önceki modeller: yer kaplamasın diye silinir
 
     private final ExecutorService is = Executors.newSingleThreadExecutor();
@@ -73,7 +74,21 @@ public class YerelZeka extends Plugin {
                 ayar().edit().remove("gpu_bozuk").apply();   // yeni model GPU'da yeniden denensin
             }
         } catch (Exception ignored) { }
+        // v3.0'da yarım inen dosya modele çevrilmiş olabilir
+        if (model().exists() && !modelMi(model())) //noinspection ResultOfMethodCallIgnored
+            model().delete();
+        // İndirme bitince (ayarlar kapalı olsa da) model hemen yerine konur ve arayüze haber verilir
+        androidx.core.content.ContextCompat.registerReceiver(getContext(), bitti, new android.content.IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE), androidx.core.content.ContextCompat.RECEIVER_EXPORTED);
     }
+
+    private final android.content.BroadcastReceiver bitti = new android.content.BroadcastReceiver() {
+        @Override
+        public void onReceive(Context c, android.content.Intent i) {
+            if (i.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -2) != ayar().getLong("indirme", -1)) return;
+            indirmeyiBitir();
+            notifyListeners("model", new JSObject().put("var", model().exists()), true);
+        }
+    };
 
     @PluginMethod
     public void durum(PluginCall call) {
@@ -86,7 +101,7 @@ public class YerelZeka extends Plugin {
         r.put("arka", arka);
         r.put("hata", hata);
         r.put("bos", bosAlan());
-        long id = ayar().getLong("indirme", -1);
+        long id = ayar().getLong("indirme", -1);   // indirmeyiBitir() yeni indirme başlatmış olabilir
         r.put("indiriliyor", false);
         if (id >= 0 && !m.exists()) {
             try (Cursor c = dm().query(new DownloadManager.Query().setFilterById(id))) {
@@ -111,27 +126,70 @@ public class YerelZeka extends Plugin {
         try { return new StatFs(klasor().getAbsolutePath()).getAvailableBytes(); } catch (Exception e) { return -1; }
     }
 
-    /** İndirme bittiyse geçici dosyayı modele çevirir. */
-    private void indirmeyiBitir() {
+    /**
+     * İndirme bittiyse inen dosyayı modele çevirir, yarım kalan artıkları siler.
+     * Bağlantı indirmenin başında koparsa Android yeni bir adla ("…-1.indiriliyor") baştan başlar ve eski, içi boş ama tam boyutlu
+     * dosyayı bırakır. Bu yüzden dosya adına değil, indirme yöneticisinin bildirdiği yere bakılır.
+     */
+    private synchronized void indirmeyiBitir() {
         long id = ayar().getLong("indirme", -1);
         if (id < 0) return;
         try (Cursor c = dm().query(new DownloadManager.Query().setFilterById(id))) {
-            if (c != null && c.moveToFirst() && c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)) == DownloadManager.STATUS_SUCCESSFUL) {
-                File g = gecici();
-                if (g.exists() && g.length() == BOYUT && g.renameTo(model())) ayar().edit().remove("indirme").apply();
+            if (c == null || !c.moveToFirst()) { ayar().edit().remove("indirme").apply(); return; }
+            int st = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
+            String yer = c.getString(c.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI));
+            String yol = yer == null ? null : Uri.parse(yer).getPath();
+            File inen = yol == null ? null : new File(klasor(), new File(yol).getName());
+            if (inen != null) artiklariSil(inen.getName());
+            if (st == DownloadManager.STATUS_SUCCESSFUL && inen != null) {
+                if (modelMi(inen) && inen.renameTo(model())) { ayar().edit().remove("indirme").remove("deneme").apply(); hata = null; }
+                else { dm().remove(id); ayar().edit().remove("indirme").apply(); hata = "İnen dosya bozuk çıktı, yeniden indirin"; }
+            } else if (st == DownloadManager.STATUS_FAILED) {
+                int neden = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON));
+                int deneme = ayar().getInt("deneme", 0);
+                // Artık dosyalar yer kapladıysa ya da sunucu bağlantısı koptuysa: temizle, en çok 3 kez baştan başlat
+                boolean yer2 = neden == DownloadManager.ERROR_INSUFFICIENT_SPACE;
+                if (deneme < 3 && (yer2 || neden == DownloadManager.ERROR_HTTP_DATA_ERROR || neden == DownloadManager.ERROR_CANNOT_RESUME || neden == DownloadManager.ERROR_FILE_ERROR)) {
+                    dm().remove(id);
+                    artiklariSil(null);
+                    if (bosAlan() < 0 || bosAlan() > GEREKEN) {
+                        ayar().edit().putInt("deneme", deneme + 1).apply();
+                        baslat(ayar().getBoolean("mobil", false));
+                    } else { ayar().edit().remove("indirme").apply(); hata = "Telefonda yer yetmedi"; }
+                }
             }
-        } catch (Exception ignored) { }
+        } catch (Exception e) { android.util.Log.w("JARVIS-Zeka", "indirme denetimi", e); }
+    }
+
+    private void artiklariSil(String kalsin) {
+        File[] l = klasor().listFiles();
+        if (l != null) for (File f : l) if (f.getName().endsWith(".indiriliyor") && !f.getName().equals(kalsin)) //noinspection ResultOfMethodCallIgnored
+            f.delete();
+    }
+
+    /** Boyutu tam ve içeriği gerçekten model mi (içi boş ayrılmış dosya değil). */
+    private static boolean modelMi(File f) {
+        if (f.length() != BOYUT) return false;
+        byte[] b = new byte[8];
+        try (java.io.FileInputStream g = new java.io.FileInputStream(f)) {
+            return g.read(b) == 8 && new String(b, java.nio.charset.StandardCharsets.US_ASCII).equals("LITERTLM");
+        } catch (Exception e) { return false; }
     }
 
     @PluginMethod
     public void indir(PluginCall call) {
         if (model().exists()) { call.resolve(); return; }
-        if (bosAlan() >= 0 && bosAlan() < BOYUT + 1_200_000_000L) { call.reject("YER: Telefonda en az 3,5 GB boş alan gerekli"); return; }
-        long eski = ayar().getLong("indirme", -1);
-        if (eski >= 0) { try { dm().remove(eski); } catch (Exception ignored) { } }
-        //noinspection ResultOfMethodCallIgnored
-        gecici().delete();
-        boolean mobil = Boolean.TRUE.equals(call.getBoolean("mobilVeri", false));
+        long onceki = ayar().getLong("indirme", -1);
+        if (onceki >= 0) { try { dm().remove(onceki); } catch (Exception ignored) { } ayar().edit().remove("indirme").apply(); }
+        artiklariSil(null);
+        if (bosAlan() >= 0 && bosAlan() < GEREKEN) { call.reject("YER: Telefonda en az 3,5 GB boş alan gerekli"); return; }
+        ayar().edit().remove("deneme").apply();
+        hata = null;
+        baslat(Boolean.TRUE.equals(call.getBoolean("mobilVeri", false)));
+        call.resolve();
+    }
+
+    private void baslat(boolean mobil) {
         DownloadManager.Request q = new DownloadManager.Request(Uri.parse(URL))
                 .setTitle("JARVIS internetsiz yapay zekâ")
                 .setDescription("Gemma 4 E2B modeli (~2,3 GB)")
@@ -140,17 +198,15 @@ public class YerelZeka extends Plugin {
                 .setAllowedOverRoaming(false)
                 .setDestinationInExternalFilesDir(getContext(), null, "model/" + AD + ".indiriliyor");
         long id = dm().enqueue(q);
-        ayar().edit().putLong("indirme", id).apply();
-        call.resolve();
+        ayar().edit().putLong("indirme", id).putBoolean("mobil", mobil).apply();
     }
 
     @PluginMethod
     public void iptal(PluginCall call) {
         long id = ayar().getLong("indirme", -1);
         if (id >= 0) { try { dm().remove(id); } catch (Exception ignored) { } }
-        ayar().edit().remove("indirme").apply();
-        //noinspection ResultOfMethodCallIgnored
-        gecici().delete();
+        ayar().edit().remove("indirme").remove("deneme").apply();
+        artiklariSil(null);
         call.resolve();
     }
 
@@ -272,10 +328,10 @@ public class YerelZeka extends Plugin {
         if (motor != null) return;
         File m = model();
         if (!m.exists()) throw new IllegalStateException("Model indirilmemiş");
-        if (m.length() != BOYUT) {
+        if (!modelMi(m)) {
             //noinspection ResultOfMethodCallIgnored
             m.delete();
-            throw new IllegalStateException("Model dosyası eksik inmiş, silindi. Yeniden indirin");
+            throw new IllegalStateException("Model dosyası bozuk inmiş, silindi. Yeniden indirin");
         }
         onbellek().mkdirs();
         String onbellek = onbellek().getAbsolutePath();
@@ -322,6 +378,7 @@ public class YerelZeka extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
+        try { getContext().unregisterReceiver(bitti); } catch (Exception ignored) { }
         is.execute(this::kapatIc);
         is.shutdown();
     }

@@ -617,6 +617,15 @@ async function yzDurum() {
   if (!YZ()) return { var: false };
   try { const d = await YZ().durum(); yzHazir = !!d.var; return d; } catch (e) { return { var: false, hata: e.message }; }
 }
+/** İnternet yokken model de kullanılamıyorsa asıl nedeni söyler. */
+function yzNeden(d) {
+  if (!YZ()) return 'İnternete bağlanamadım. Bağlantıyı kontrol edip tekrar deneyin.';
+  if (cfg().yerel === false) return 'İnternete ulaşamıyorum, internetsiz mod da kapalı. Ayarlar › İnternetsiz modu kullan seçeneğini açın.';
+  if (d.duraklatildi) return 'İnternete ulaşamıyorum. İnternetsiz model daha inmedi; indirme ' + (d.neden === 3 ? 'Wi-Fi bekliyor.' : 'bağlantı bekliyor.');
+  if (d.indiriliyor) return `İnternete ulaşamıyorum. İnternetsiz model hâlâ iniyor, yüzde ${Math.floor((d.inen || 0) * 100 / (d.toplam || 1))} tamam.`;
+  return 'İnternete ulaşamıyorum, internetsiz model de telefonda yok. İnternet varken Ayarlar › MODELİ İNDİR düğmesine dokunun.';
+}
+const yerelHata = (m) => Object.assign(new Error(m), { code: 'YEREL' });
 function yzKullanilir() { return !!YZ() && yzHazir && cfg().yerel !== false; }
 // Gemini'ye ulaşamama: bağlantı / zaman aşımı / sunucu yoğun / kota. Anahtar hatasında yedeğe geçilmez (kullanıcı düzeltmeli).
 function baglantiHatasi(e) {
@@ -650,7 +659,7 @@ async function localTurn(userText, ui) {
   while (gecmis.length && gecmis[0].rol !== 'user') gecmis.shift();
   clearTimeout(yzKapatTimer);
   let r;
-  try { r = await YZ().sor({ soru: userText.slice(0, 1500), sistem: yzSistem(), gecmis }); } catch (e) { if (!cancelFlag) throw e; }
+  try { r = await YZ().sor({ soru: userText.slice(0, 1500), sistem: yzSistem(), gecmis }); } catch (e) { if (!cancelFlag) throw yerelHata('İnternetsiz model çalışmadı: ' + String(e.message || e).slice(0, 160)); }
   // 10 dakika kullanılmazsa model bellekten çıkarılır (telefon yavaşlamasın); sonraki soruda yeniden yüklenir
   yzKapatTimer = setTimeout(() => { try { YZ().kapat(); } catch (_) {} }, 10 * 60 * 1000);
   if (cancelFlag) { history.push({ role: 'user', content: userText }, { role: 'assistant', content: 'Durdum.' }); saveHistory(); return 'Durdum.'; }
@@ -666,9 +675,17 @@ async function runTurn(userText, ui) {
   cancelFlag = false;
   trimHistory();
   // İnternet yoksa (ya da anahtar girilmemişse) Gemini hiç beklenmeden telefondaki model cevaplar
-  if (yzKullanilir() && (navigator.onLine === false || !cfg().key)) return localTurn(userText, ui);
+  const cevrimdisi = navigator.onLine === false;
+  if (cevrimdisi || !cfg().key) {
+    const d = await yzDurum();   // model bu arada inmiş olabilir: her seferinde telefona sorulur
+    if (yzKullanilir()) return localTurn(userText, ui);
+    if (cevrimdisi) throw yerelHata(yzNeden(d));
+  }
   try { return await geminiTurn(userText, ui); } catch (e) {
-    if (yzKullanilir() && !cancelFlag && baglantiHatasi(e)) { log('Gemini yok, internetsiz modele geçiliyor:', e.message); return localTurn(userText, ui); }
+    if (!cancelFlag && e.code !== 'NOKEY' && baglantiHatasi(e)) {
+      const d = await yzDurum();
+      if (!yzKullanilir()) { if (!e.status) throw yerelHata(yzNeden(d)); throw e; }
+      log('Gemini yok, internetsiz modele geçiliyor:', e.message); return localTurn(userText, ui); }
     throw e;
   }
 }
@@ -721,6 +738,7 @@ async function geminiTurn(userText, ui) {
 }
 
 function friendlyError(e) {
+  if (e.code === 'YEREL') return e.message;
   if (e.code === 'NOKEY') return 'API anahtarı girilmemiş. Sağ üstteki ayarlardan Gemini anahtarını girin.';
   const s = String(e.message || e);
   if (e.status === 429) return 'Gemini kullanım sınırına ulaşıldı. Biraz bekleyip tekrar deneyin.';
