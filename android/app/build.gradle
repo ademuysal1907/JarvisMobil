@@ -13,8 +13,8 @@ android {
     defaultConfig {
         applicationId "tr.jarvis.asistan"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 22
-        versionName "2.9"
+        versionCode 23
+        versionName "3.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         // Piper (sherpa-onnx) yerel kütüphaneleri: yalnızca telefon işlemcileri (emülatör x86 kopyaları APK'yı şişirmesin)
         // Emülatörde denemek için: gradlew assembleDebug -Pemulator
@@ -46,7 +46,7 @@ dependencies {
     // Piper seslendirme (sherpa-onnx, Kotlin ile yazılmış: çalışma zamanı kütüphanesi de gerekir)
     implementation files('libs/sherpa-onnx-1.13.8.aar')
     implementation "org.jetbrains.kotlin:kotlin-stdlib:2.4.0"
-    // İnternetsiz yapay zekâ (Qwen3 1.7B, LiteRT-LM)
+    // İnternetsiz yapay zekâ (Gemma 4 E2B, LiteRT-LM)
     // 0.20+ Java 25 ile derlenmiş (JDK 21 açamıyor): 0.19.1 kullan
     implementation "com.google.ai.edge.litertlm:litertlm-android:0.19.1"
     testImplementation "junit:junit:$junitVersion"

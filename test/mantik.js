@@ -36,7 +36,7 @@ const r=(s)=>vm.runInContext(s,c);
  a=await Promise.race([pr,new Promise(z=>setTimeout(()=>z('BEKLİYOR'),2500))]);t('durdur düğmesi hemen etki eder',a==='Durdum.',a+' '+(Date.now()-t0)+'ms');
  console.log('Komutlar');
  for(const [s,w] of [['obd modunu aç',1],['hata kodlarını tara',1],['bugün hava nasıl',0],['aracımı nereye park ettim',0]])t('OBD: '+s,!!r(`OBD.command(${JSON.stringify(s)})`)===!!w);
- for(const [s,w] of [['Jarvis bugün hava nasıl','bugün hava nasıl'],['hey carvis','' ],['servis nerede',null],['Saat kaç Jarvis','Saat kaç']])t('uyandırma: '+s,r(`wakeSplit(${JSON.stringify(s)})`)===w,r(`wakeSplit(${JSON.stringify(s)})`));
+ for(const [s,w] of [['Jarvis bugün hava nasıl','bugün hava nasıl'],['hey carvis','' ],['servis nerede',null],['Saat kaç Jarvis','Saat kaç'],['yarvis ışığı aç','ışığı aç'],['jar vis saat kaç','saat kaç'],['garaj nerede',null],['yarı fiyatına mı',null],['her var olan',null],['yer var mı',null],['gür ve gur var',null]])t('uyandırma: '+s,r(`wakeSplit(${JSON.stringify(s)})`)===w,r(`wakeSplit(${JSON.stringify(s)})`));
  const rows=[{id:1,ad:'Annem',numara:'05321112233'},{id:2,ad:'Ali Yılmaz',numara:'05321112234'},{id:3,ad:'Ali Kaya',numara:'05321112235'},{id:4,ad:'Selim',numara:'05321112236'}];c.rows=rows;
  for(const [s,n] of [['annemi',1],["Ali'yi",2],["Ali Kaya'yı",1],["Selime'yi",0]])t('rehber: '+s,r(`REH.match(rows,${JSON.stringify(s)},true)`).length===n,r(`REH.match(rows,${JSON.stringify(s)},true)`));
  t('numara biçimi',r(`REH.intl('0532 111 22 33')`)==='905321112233');

@@ -19,6 +19,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ArkaPlan.class);
         registerPlugin(Piper.class);
         registerPlugin(YerelZeka.class);
+        registerPlugin(SesTanima.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         // Geri tuşu: açık pencere (ayarlar, müzik, OBD…) varsa onu kapatır, yoksa uygulamayı kapatmadan arka plana alır

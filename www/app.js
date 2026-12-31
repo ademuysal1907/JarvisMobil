@@ -70,7 +70,8 @@ function frame(now) {
   const t = (now - t0) / 1000;
   const W = orb.width = orb.clientWidth * devicePixelRatio, H = orb.height = orb.clientHeight * devicePixelRatio;
   const cx = W / 2, cy = H / 2, R = Math.min(W, H) * 0.36;
-  if (S.state === 'speaking' || S.state === 'listening') S.target = 0.25 + Math.abs(Math.sin(t * 7) * Math.sin(t * 3.3)) * 0.6;
+  if (S.state === 'listening' && Date.now() - micAt < 400) S.target = 0.12 + Math.max(0, Math.min(1, (micDb + 2) / 12)) * 0.8;   // gerçek mikrofon seviyesi
+  else if (S.state === 'speaking' || S.state === 'listening') S.target = 0.25 + Math.abs(Math.sin(t * 7) * Math.sin(t * 3.3)) * 0.6;
   else if (S.busy) S.target = 0.18 + Math.sin(t * 4) * 0.08;
   else S.target = 0.05;
   S.level += (S.target - S.level) * 0.15;
@@ -316,14 +317,37 @@ async function speak(raw) {
 }
 
 // ------------------------------------------------------------------ mikrofon (Android ses tanıma)
+const SRP = () => JB.P().SesTanima || JB.P().SpeechRecognition;
 let listening = false;
 // Android ses tanıma bazen konuşma bittikten sonra ne sonuç ne hata döndürür; o zaman söz sonsuza kadar beklerdi
 // ve uygulama "BEKLEMEDE"/"DİNLİYORUM"da takılı kalırdı. Bu sarmalayıcı en geç maxMs içinde, konuşma bittiyse
 // 6 sn içinde sonuç gelmezse tanımayı keser ve "timeout" hatası verir.
 let srStopHook = null;
-if (JB.P().SpeechRecognition) {
-  try { JB.P().SpeechRecognition.addListener('listeningState', (e) => { if (e && e.status === 'stopped' && srStopHook) srStopHook(); }); } catch (_) {}
+let srPart = '';                 // o ana kadar anlaşılan söz (ara sonuç)
+let micDb = -100, micAt = 0;     // mikrofonun gerçek ses seviyesi (çekirdek animasyonu bununla oynar)
+if (SRP()) {
+  try {
+    SRP().addListener('listeningState', (e) => { if (e && e.status === 'stopped' && srStopHook) srStopHook(); });
+    SRP().addListener('seviye', (e) => { micDb = e.db; micAt = Date.now(); });
+    SRP().addListener('kismi', (e) => {
+      srPart = (e && e.metin) || '';
+      if (!srPart) return;
+      // Söylenen anında ekranda görünür; beklemedeyken yalnızca "Jarvis" duyulduysa
+      if (listening) $('heard').textContent = srPart;
+      else if (wakeActive && wakeSplit(srPart) !== null) { $('heard').textContent = srPart; $('heard').classList.add('on'); }
+    });
+  } catch (_) {}
 }
+// Tanıyıcıya ipucu: bu sözcükler daha kolay anlaşılsın
+const SOZCUKLER = ['Jarvis', 'hey Jarvis', 'teşekkürler', 'bu kadar', 'dinleme moduna geç', 'müzik çal', 'sonraki şarkı', 'hata kodlarını tara'];
+// İnternet yokken Türkçe ses paketi telefonda değilse bir kez açıklanır, dinleme boşuna denenip durmaz
+let dilYok = false;
+function dilYokNotu(hep) {
+  if (dilYok && !hep) return;
+  dilYok = true; convo = false; duckMusic();
+  addMsg('sys', 'Telefonda Türkçe ses paketi yok, bu yüzden internetsiz dinleyemiyorum. İnternet varken Ayarlar › TÜRKÇE SES PAKETİ düğmesine dokunun. Şimdilik yazarak sorabilirsiniz.');
+}
+window.addEventListener('online', () => { dilYok = false; if (S.state === 'idle') scheduleWake(1500); });
 // Ses tanımanın "dılınk" bip sesi duyulmasın: dinlerken ses kanalları kısılır. Dinleme bittikten 1,5 sn sonra
 // (bitiş bipi de geçsin) yeni bir dinleme başlamadıysa ya da JARVIS konuşmaya başlayınca sesler geri açılır.
 // Müzik çalarken medya kanalı kısılmaz (şarkı susmasın), yalnızca bildirim/sistem kanalları kısılır.
@@ -339,9 +363,12 @@ function muteBeep(on) {
 MUS.onState = () => { if (muteMode) muteBeep(true); };
 // Bırakılan tanıma hemen "iptal" ile sonuçlanır: zamanlayıcısı sonradan başlayan yeni dinlemeyi kesmesin
 let srCancel = null;
+/** Dinlemeyi sonuç beklemeden bırakır. */
+function srBirak() { const SR = SRP(); if (!SR) return; (SR.iptal ? SR.iptal() : SR.stop()).catch(() => {}); }
 function srStart(opts, maxMs) {
-  const SR = JB.P().SpeechRecognition;
+  const SR = SRP();
   if (srCancel) srCancel();
+  srPart = '';
   muteBeep(true);
   return new Promise((res, rej) => {
     let done = false, t1 = null, t2 = null;
@@ -355,7 +382,11 @@ function srStart(opts, maxMs) {
       muteTimer = setTimeout(() => { if (!listening && !wakeActive) muteBeep(false); }, 1500);
       fn(v);
     };
-    function kill() { SR.stop().catch(() => {}); finish(rej, new Error('timeout')); }
+    function kill() {
+      srBirak();
+      if (srPart) finish(res, { matches: [srPart], yarim: true });   // sonuç gelmedi ama söz anlaşılmıştı: atma
+      else finish(rej, new Error('timeout'));
+    }
     const cancel = () => finish(rej, new Error('iptal'));
     srCancel = cancel;
     t1 = setTimeout(kill, maxMs);
@@ -384,7 +415,7 @@ function relisten(delay = 150) {
   }, delay);
 }
 async function listen(followUp = false, prompt = '', attempt = 0) {
-  const SR = JB.P().SpeechRecognition;
+  const SR = SRP();
   if (!SR) { addMsg('error', 'Ses tanıma bu ortamda yok. Yazarak kullanabilirsiniz.'); return; }
   if (listening || S.busy) return;
   listening = true;  // hemen işaretle: uyandırma döngüsü araya girmesin
@@ -400,9 +431,9 @@ async function listen(followUp = false, prompt = '', attempt = 0) {
     setState('listening');
     $('heard').textContent = prompt || (followUp ? 'Devam edebilirsiniz…' : 'Dinliyorum…');
     $('heard').classList.add('on');
-    const r = await srStart({ language: 'tr-TR', maxResults: 1, partialResults: false, popup: false }, 30000);
+    const r = await srStart({ language: 'tr-TR', maxResults: 5, partialResults: false, popup: false, sozcukler: SOZCUKLER, sabir: 1800 }, 45000);
     const text = ((r && r.matches) || [])[0] || '';
-    listening = false;
+    listening = false; dilYok = false;
     $('heard').classList.remove('on');
     if (S.state === 'listening') setState('idle');
     if (text.trim()) {
@@ -415,6 +446,7 @@ async function listen(followUp = false, prompt = '', attempt = 0) {
     listening = false;
     $('heard').classList.remove('on');
     if (S.state === 'listening') setState('idle');
+    if (/DIL_YOK/.test(m)) { dilYokNotu(!followUp); return; }
     const silence = /no match|didn't understand|no speech|timeout/i.test(m);
     // Sohbet sürerken: sessizlikte hemen, servis hatasında biraz bekleyip yeniden dinle
     if (followUp && convo && !/permission/i.test(m)) {
@@ -431,8 +463,8 @@ async function listen(followUp = false, prompt = '', attempt = 0) {
   }
 }
 async function stopListening() {
-  const SR = JB.P().SpeechRecognition;
-  if (SR) SR.stop().catch(() => {});  // eklentinin stop() sözü hiç sonuçlanmaz: bekleme
+  const SR = SRP();
+  if (SR) srBirak();
   if (srCancel) srCancel();
   listening = false;
   $('heard').classList.remove('on');
@@ -441,7 +473,7 @@ async function stopListening() {
 
 // ------------------------------------------------------------------ uyandırma kelimesi ("Jarvis")
 // Uygulama ekrandayken ve boştayken Android ses tanıma döngüde çalışır; "Jarvis" geçen cümleler komut olur.
-const WAKE_RE = /(?:^|\s)(?:hey\s+)?(?:j|c|ç|dj|h)[aeı]?rv[iıy][sşz]?[a-zçğıöşü]*(?=\s|$)/;
+const WAKE_RE = /(?:^|\s)(?:hey\s+)?(?:j|c|ç|dj|h|y|g)[aeı]?r\s?v[iıy][sşz]?[a-zçğıöşü]*(?=\s|$)/;
 let wakeGen = 0, wakeActive = false, wakeTimer = null, wakeFails = 0, wakeOff = false, wakeLock = null;
 
 const LISTEN_RE = /dinleme mod|beni dinle|dinlemeye geç|dinlemeye başla|^dinle$/;
@@ -455,7 +487,7 @@ function enterListenMode() {
 }
 function wakeWanted() {
   const c = JB.cfg();
-  return c.wake && !!c.key && !wakeOff && !!JB.P().SpeechRecognition && (document.visibilityState === 'visible' || bgRunning);
+  return c.wake && !!c.key && !wakeOff && !dilYok && !!SRP() && (document.visibilityState === 'visible' || bgRunning);
 }
 
 // ------------------------------------------------------------------ arka planda dinleme
@@ -463,13 +495,13 @@ function wakeWanted() {
 // Android 14+ servisin uygulama ekrandayken başlatılmasını ister: bu yüzden uygulama açıkken başlatılır.
 const BG = () => JB.P().ArkaPlan;
 let bgRunning = false;
-function bgWanted() { const c = JB.cfg(); return !!(c.bg && c.wake && c.key && BG() && JB.P().SpeechRecognition); }
+function bgWanted() { const c = JB.cfg(); return !!(c.bg && c.wake && c.key && BG() && SRP()); }
 async function bgSync() {
   if (!BG()) return;
   if (!bgWanted()) { if (bgRunning) { bgRunning = false; BG().durdur().catch(() => {}); } return; }
   if (bgRunning || document.visibilityState !== 'visible') return;
   try {
-    const SR = JB.P().SpeechRecognition;
+    const SR = SRP();
     if ((await SR.checkPermissions()).speechRecognition !== 'granted') return;   // izin "Jarvis" dinlemesi başlarken istenir
     const N = JB.P().LocalNotifications;                                       // Android 13+: bildirim görünsün
     try { if (N && (await N.checkPermissions()).display !== 'granted') await N.requestPermissions(); } catch (_) {}
@@ -507,7 +539,8 @@ function stopWake(stopRecognizer = true) {
   wakeGen++;
   if (wakeActive) {
     wakeActive = false;
-    if (stopRecognizer) { const SR = JB.P().SpeechRecognition; if (SR) SR.stop().catch(() => {}); if (srCancel) srCancel(); }
+    $('heard').classList.remove('on');
+    if (stopRecognizer) { srBirak(); if (srCancel) srCancel(); }
     if (S.state === 'idle') $('coreLabel').textContent = LABELS.idle;
   }
 }
@@ -520,7 +553,7 @@ async function wakeTick() {
   // Sohbet sürerken "Jarvis" beklemesine (BEKLEMEDE) geçilmez: doğrudan dinlemeye dönülür
   if (convo) { if (S.state === 'idle' && !listening) relisten(0); return; }
   if (!wakeWanted() || wakeActive || listening || S.state !== 'idle') return;
-  const SR = JB.P().SpeechRecognition;
+  const SR = SRP();
   const gen = ++wakeGen;
   try {
     const perm = await SR.checkPermissions();
@@ -532,10 +565,11 @@ async function wakeTick() {
     if (gen !== wakeGen || listening || S.state !== 'idle') return;
     wakeActive = true;
     $('coreLabel').textContent = 'BEKLEMEDE';
-    const r = await srStart({ language: 'tr-TR', maxResults: 3, partialResults: false, popup: false }, 20000);
+    const r = await srStart({ language: 'tr-TR', maxResults: 5, partialResults: false, popup: false, sozcukler: SOZCUKLER, sabir: 1200 }, 30000);
     if (gen !== wakeGen) return;                      // bu arada durduruldu / başka dinleme başladı
     wakeActive = false;
     wakeFails = 0;
+    $('heard').classList.remove('on');
     const matches = (r && r.matches) || [];
     for (const m of matches) {
       let cmd = wakeSplit(m);
@@ -553,7 +587,9 @@ async function wakeTick() {
   } catch (e) {
     if (gen !== wakeGen) return;
     wakeActive = false;
+    $('heard').classList.remove('on');
     const m = String(e.message || e);
+    if (/DIL_YOK/.test(m)) { dilYokNotu(); return; }
     if (/permission/i.test(m)) { wakeOff = true; return; }
     // sessizlik/eşleşme yok normal; art arda gerçek hatalarda yavaşla
     const normal = /no match|no speech|didn't understand|timeout/i.test(m);
@@ -780,7 +816,7 @@ async function yzRefresh() {
   }
   btn.textContent = 'MODELİ İNDİR';
   st.className = d.basarisiz ? 'status-line bad' : 'status-line';
-  st.textContent = d.basarisiz ? 'İndirme başarısız oldu. Tekrar deneyin.' : `Model indirilmedi. Boş alan: ${d.bos > 0 ? gb(d.bos) : '?'} (en az 1,3 GB gerekli).`;
+  st.textContent = d.basarisiz ? 'İndirme başarısız oldu. Tekrar deneyin.' : `Model indirilmedi. Boş alan: ${d.bos > 0 ? gb(d.bos) : '?'} (en az 3,5 GB gerekli).`;
 }
 $('yzIndir').onclick = async () => {
   const st = $('yzStatus');
@@ -812,6 +848,44 @@ $('yzDene').onclick = async () => {
   } catch (e) {
     st.className = 'status-line bad';
     st.textContent = 'Model çalışmadı: ' + (e.message || e);
+  }
+};
+// Ses algılama denemesi: ne duyulduğunu, mikrofon seviyesini ve hangi servisin kullanıldığını gösterir
+$('srTest').onclick = async () => {
+  const st = $('srStatus'), SR = SRP();
+  if (!SR) { st.className = 'status-line bad'; st.textContent = 'Bu ortamda yok.'; return; }
+  st.className = 'status-line';
+  try {
+    if ((await SR.checkPermissions()).speechRecognition !== 'granted' && (await SR.requestPermissions()).speechRecognition !== 'granted') throw new Error('Mikrofon izni verilmedi');
+    convo = false;
+    if (listening) await stopListening();
+    stopWake();
+    listening = true;   // deneme sürerken "Jarvis" dinlemesi araya girmesin
+    st.textContent = 'Dinliyorum: "Jarvis, bugün hava nasıl" deyin…';
+    const r = await srStart({ language: 'tr-TR', maxResults: 5, partialResults: false, popup: false, sozcukler: SOZCUKLER, sabir: 1800 }, 20000);
+    const db = typeof r.seviye === 'number' && r.seviye > -100 ? r.seviye : null;
+    dilYok = false;
+    st.className = 'status-line ok';
+    st.textContent = `Duyulan: "${r.matches[0]}"` + (r.yarim ? ' (yarım kaldı)' : '') +
+      (db === null ? '' : ` · mikrofon: ${db < 4 ? 'zayıf' : db < 8 ? 'orta' : 'iyi'} (${db.toFixed(1).replace('.', ',')})`) +
+      (r.servis ? ` · servis: ${{ google: 'Google', telefon: 'telefon içi', varsayilan: 'telefonun varsayılanı' }[r.servis]}` : '');
+  } catch (e) {
+    const m = String(e.message || e);
+    st.className = 'status-line bad';
+    st.textContent = /DIL_YOK/.test(m) ? 'Türkçe ses paketi telefonda yok.' : /no match|no speech|timeout/i.test(m) ? 'Hiçbir söz anlaşılamadı.' : 'Hata: ' + m;
+  } finally { listening = false; if (S.state === 'idle') scheduleWake(800); }
+};
+$('srPaket').onclick = async () => {
+  const st = $('srStatus'), SR = SRP();
+  st.className = 'status-line';
+  try {
+    if (!SR || !SR.paketIndir) throw new Error('YOK');
+    await SR.paketIndir();
+    dilYok = false;
+    st.textContent = 'Türkçe paketi Android\'den istendi. Onay sorarsa kabul edin; indirme arka planda sürer.';
+  } catch (e) {
+    st.className = 'status-line bad';
+    st.textContent = 'Buradan indirilemiyor. Google uygulaması › Ayarlar › Ses › Çevrimdışı konuşma tanıma bölümünden Türkçe\'yi indirin.';
   }
 };
 // Ekran okuma (Erişilebilirlik) izni durumu
@@ -921,7 +995,7 @@ $('micBtn').onclick = () => {
   if (S.busy) { JB.cancelTurn(); addMsg('sys', 'Durduruluyor…'); return; }
   if (listening) {
     // Sohbette dokunmak beklemeye alır; tek seferlik dinlemede "sözüm bitti" demektir, söylenen gönderilir
-    if (!convo) { const SR = JB.P().SpeechRecognition; if (SR) SR.stop().catch(() => {}); if (srStopHook) srStopHook(); return; }
+    if (!convo) { const SR = SRP(); if (SR) SR.stop().catch(() => {}); if (srStopHook) srStopHook(); return; }
     convo = false; stopListening(); duckMusic(); addMsg('sys', 'Beklemeye geçtim. "Jarvis" diyerek seslenebilirsiniz.');
     return;
   }

@@ -608,7 +608,7 @@ async function chat(messages, tools) {
 let cancelFlag = false, cancelHook = null;
 function cancelTurn() { cancelFlag = true; if (cancelHook) cancelHook(); try { if (YZ()) YZ().durdur(); } catch (_) {} }
 
-// ------------------------------------------------------------------ internetsiz yapay zekâ (Qwen3 1.7B, telefonda)
+// ------------------------------------------------------------------ internetsiz yapay zekâ (Gemma 4 E2B, telefonda)
 // İnternet yoksa ya da Gemini'ye ulaşılamıyorsa cevabı telefondaki model verir. Araç (hava, arama, kamera…) kullanamaz.
 const YZ = () => P().YerelZeka;
 let yzHazir = false;          // model dosyası telefonda var mı
@@ -628,10 +628,12 @@ function baglantiHatasi(e) {
 }
 function yzSistem() {
   const c = cfg();
-  const mem = memory().slice(-12).map((m) => '- ' + m.text).join('\n');
+  const mem = memory().slice(-12).map((m) => '- ' + m.text).join('\n').slice(0, 800);
   return `Sen JARVIS'sin: kibar, zeki ve hafif esprili Türkçe sesli asistan. Kullanıcıya "${c.hitap || 'efendim'}" diye hitap et.
 Şu an internetsiz moddasın: telefonun içinde çalışan küçük bir modelsin. Güncel bilgi (hava durumu, haber, kur, maç sonucu), internet araması, arama yapma, mesaj gönderme, kamera gibi işleri şu an yapamazsın; istenirse bunu kısaca söyle ve internet gelince yapabileceğini belirt.
-Cevapların sesli okunacak: kısa ve doğal Türkçe yaz (genelde 1-3 cümle), madde işareti, emoji, markdown ve yabancı dil kullanma. Emin olmadığın bilgiyi uydurma.
+Cevapların sesli okunacak: kısa ve doğal Türkçe yaz (genelde 1-3 cümle), madde işareti, markdown ve yabancı dil kullanma. Kesinlikle emoji ve yıldız işareti kullanma.
+Genel bilgi sorularına (tarih, coğrafya, fen, dil) bildiğin cevabı doğrudan ver; internet gerektiğini yalnızca güncel bilgi istenince söyle.
+Soruda sayı ya da fiyat verilmişse bunlar yeterlidir, internet gerekmez: verilen sayılarla işlemi yap ve işlemi cümle içinde göster (örnek: on kere yirmi, 200 eder; bir haftada 7 gün, günde 24 saat var).
 Bugün: ${new Date().toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}, saat ${new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}.` + (mem ? `\nKullanıcı hakkında bildiklerin:\n${mem}` : '');
 }
 async function localTurn(userText, ui) {
@@ -640,18 +642,20 @@ async function localTurn(userText, ui) {
   const gecmis = [];
   for (const m of history.slice(-10)) {
     if ((m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim() && !m.tool_calls) {
-      gecmis.push({ rol: m.role === 'user' ? 'user' : 'model', metin: m.content.slice(0, 600) });
+      gecmis.push({ rol: m.role === 'user' ? 'user' : 'model', metin: m.content.slice(0, 400) });
     }
   }
+  // Modelin belleği sınırlı (2048 birim): yalnızca son 4 mesaj, kullanıcı mesajıyla başlayacak şekilde
+  gecmis.splice(0, Math.max(0, gecmis.length - 4));
   while (gecmis.length && gecmis[0].rol !== 'user') gecmis.shift();
   clearTimeout(yzKapatTimer);
   let r;
-  try { r = await YZ().sor({ soru: userText, sistem: yzSistem(), gecmis: gecmis.slice(-6) }); } catch (e) { if (!cancelFlag) throw e; }
+  try { r = await YZ().sor({ soru: userText.slice(0, 1500), sistem: yzSistem(), gecmis }); } catch (e) { if (!cancelFlag) throw e; }
   // 10 dakika kullanılmazsa model bellekten çıkarılır (telefon yavaşlamasın); sonraki soruda yeniden yüklenir
   yzKapatTimer = setTimeout(() => { try { YZ().kapat(); } catch (_) {} }, 10 * 60 * 1000);
   if (cancelFlag) { history.push({ role: 'user', content: userText }, { role: 'assistant', content: 'Durdum.' }); saveHistory(); return 'Durdum.'; }
   log('[YEREL] cevap', r.ms, 'ms', r.arka);
-  const text = (r.cevap || '').trim() || 'Bunu şu an cevaplayamadım.';
+  const text = (r.cevap || '').replace(/\\times/g, 'çarpı').replace(/\$/g, '').replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, '').replace(/\*\*?/g, '').replace(/[ \t]{2,}/g, ' ').trim() || 'Bunu şu an cevaplayamadım.';
   history.push({ role: 'user', content: userText }, { role: 'assistant', content: text });
   saveHistory();
   return text;

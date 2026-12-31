@@ -102,9 +102,15 @@
       <button class="btn" id="saveBtn">KAYDET</button>
     </div>
     <div class="status-line" id="setStatus"></div>
+    <h3>SES ALGILAMA</h3>
+    <div class="status-line" id="srStatus">Denemek için düğmeye dokunup konuşun.</div>
+    <div class="btn-row">
+      <button class="btn ghost" id="srPaket">TÜRKÇE SES PAKETİ</button>
+      <button class="btn" id="srTest">DİNLEMEYİ DENE</button>
+    </div>
     <h3>İNTERNETSİZ YAPAY ZEKÂ</h3>
     <div class="status-line" id="yzStatus">—</div>
-    <small class="mus-tip" style="margin-top:4px">İnternet yokken ya da Gemini'ye ulaşılamadığında JARVIS telefonun içindeki modelle (<b>Qwen3 1.7B</b>) cevap verir. Model bir kez indirilir (~0,9 GB, Wi-Fi ile; bildirim çubuğunda ilerleme görünür). İnternetsiz modda hava durumu, arama, mesaj, kamera gibi internet ya da araç isteyen işler yapılamaz; müzik, uygulama açma, kişi arama ve OBD yine çalışır.</small>
+    <small class="mus-tip" style="margin-top:4px">İnternet yokken ya da Gemini'ye ulaşılamadığında JARVIS telefonun içindeki modelle (<b>Gemma 4 E2B</b>) cevap verir. Model bir kez indirilir (~2,3 GB, Wi-Fi ile; bildirim çubuğunda ilerleme görünür; telefonda 3,5 GB boş yer gerekir). İnternetsiz modda hava durumu, arama, mesaj, kamera gibi internet ya da araç isteyen işler yapılamaz; müzik, uygulama açma, kişi arama ve OBD yine çalışır.</small>
     <div class="toggle"><div>İnternetsiz modu kullan<small>Gemini'ye ulaşılamazsa telefondaki model cevaplar</small></div><input type="checkbox" id="setYerel"></div>
     <div class="btn-row">
       <button class="btn ghost" id="yzSil">MODELİ SİL</button>
